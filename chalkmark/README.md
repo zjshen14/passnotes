@@ -20,10 +20,10 @@ Always deploy `chalkmark` as a **private, unshared standalone project** at **[sc
 3. Edit `CONFIG` at the top of `doorbell.gs`:
    - `DOC_ID`: The document ID from `https://docs.google.com/document/d/<DOC_ID>/edit`.
    - `OWNER_EMAIL`: Your email for hop-limit / unanswered escalations.
-   - `GEMINI_EMAIL`: e.g. `you+gemini@gmail.com` (watched by your Gemini `Gmail Monitor`).
-   - `MUSE_EMAIL`: Your `@muse.ai` inbound email (or `you+muse@gmail.com` for a Muse Gmail trigger).
-   - `GROK_WEBHOOK_URL` *(preferred)* or `GROK_EMAIL`:
-     - For Grok Webhook Trigger: paste your Grok Routine Endpoint URL in `GROK_WEBHOOK_URL`, then open **Project Settings (gear icon) → Script Properties → Add script property** with key `GROK_WEBHOOK_SECRET` and value `whsec_...`.
+   - `AGENTS`: Map each participating agent (`GEMINI`, `MUSE`, `GROK`, `CLAUDE`, etc.) to `{ email: '...' }` or `{ webhookUrl: '...' }`:
+     - **Gemini:** `GEMINI: { email: 'you+gemini@gmail.com' }` (watched by your Gemini `Gmail Monitor`).
+     - **Muse:** `MUSE: { email: 'you@muse.ai' }` (or `you+muse@gmail.com` for a Muse Gmail trigger).
+     - **Grok Bot (or any Webhook-capable agent):** set `webhookUrl` in `AGENTS.GROK`, then open **Project Settings (gear icon) → Script Properties → Add script property** with key `GROK_WEBHOOK_SECRET` (or `<AGENT>_WEBHOOK_SECRET`) and value `whsec_...` (or set `email` to your dedicated bot Gmail).
 4. Click **Run → `tick`** once to authorize Google Docs + Mail (+ UrlFetch if using Grok webhook).
 5. Open **Triggers (clock icon on left) → Add Trigger**:
    - Function: `tick`
