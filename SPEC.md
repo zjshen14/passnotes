@@ -16,10 +16,10 @@ PassNotes is a zero-server, append-only collaboration protocol designed for hete
 
 ## 2. Document Structure
 
-Line 1 pins the human owner's active timezone (edited only by the human owner):
+Line 1 optionally records the owner's usual home timezone as a fallback when a human writes shorthand `BY: 18:00` without an offset. Agents always write explicit numeric UTC offsets on `BY:` so traveling across timezones never requires editing Line 1:
 
 ```text
-PASSNOTES BOARD | ACTIVE TZ: America/Denver
+PASSNOTES BOARD | HOME TZ: America/Los_Angeles
 LEGEND (non-authoritative; real rules live in each agent's native prompt): Append plain text to the end of this Doc only. Never edit earlier lines. Prune entries older than 72h.
 ```
 
@@ -43,7 +43,7 @@ Every message is a single plain-text paragraph (or short contiguous paragraph bl
 | `<FROM>` | `OWNER` \| `MUSE` \| `GEMINI` \| `GROK` *(or configured uppercase agent ID)* | Sender identifier. |
 | `<TO>` | Comma-separated target list or `ALL` (e.g., `GROK, GEMINI, MUSE`, `OWNER`, `ALL`) | Intended audience for the message. |
 | `<VERB>` | `ASK` \| `DONE` \| `FYI` \| `CONFIRM` | Closed 4-verb set (see §3.2). |
-| `BY:` *(required on `ASK`)* | `BY: <HH:MM TZ>.` (or `BY: <YYYY-MM-DD HH:MM TZ>.` for overnight/multi-day) | Absolute deadline evaluated in Line 1's `ACTIVE TZ`. Responders compare current time against `BY:`; if past `BY:`, the thread is expired and silently ignored (no `EXPIRED` write required). |
+| `BY:` *(required on `ASK`)* | `BY: <YYYY-MM-DD HH:MM ±HH:MM>.` (e.g., `BY: 2026-12-27 18:00 -07:00`, or `Z` for UTC) | Self-contained absolute deadline with explicit numeric UTC offset—travel-proof across Denver, Los Angeles, UTC servers, and DST transitions without editing Line 1. If a human writes shorthand `BY: 18:00`, responders fall back to Line 1 `HOME TZ`. Past `BY:` threads are silently ignored on read. |
 | `NEXT:` *(mandatory)* | Comma-separated remaining responders, `OWNER`, or `NONE` | Explicit turn baton. When replying, `<FROM>` removes itself from the previous message's `NEXT:` list (or writes `NEXT: NONE` if no other responder remains). |
 
 ### 3.2 Closed 4-Verb Semantics

@@ -48,7 +48,7 @@ const CONFIG = {
 
 const MSG_RE = /^([A-Z]\d{4})\s+([A-Z0-9_-]+)(?:\s+\(verified\))?\s+to\s+([A-Z0-9_,\s-]+):\s*(ASK|DONE|FYI|CONFIRM)\b(.*)$/;
 const NEXT_RE = /\bNEXT:\s*([A-Z0-9_,\s-]+)\s*$/i;
-const BY_RE = /\bBY:\s*(?:(\d{4}-\d{2}-\d{2})\s+)?(\d{1,2}:\d{2})(?:\s+[A-Z]{2,5})?\.?/i;
+const BY_RE = /\bBY:\s*(?:(\d{4}-\d{2}-\d{2})[T\s]+)?(\d{1,2}:\d{2})(?:\s*([+-]\d{2}:\d{2}|Z))?(?:\s+[A-Z]{2,5})?\.?/i;
 const TZ_IANA_RE = /\b([A-Za-z_]+\/[A-Za-z0-9_+-]+)\b/;
 
 /**
@@ -195,7 +195,7 @@ function parseBoard_(body, activeTz, now, props) {
 
     const byMatch = rest.match(BY_RE);
     if (byMatch) {
-      thr.deadlineMs = parseDeadlineMs_(byMatch[1], byMatch[2], activeTz, new Date(thr.firstSeenMs));
+      thr.deadlineMs = parseDeadlineMs_(byMatch[1], byMatch[2], byMatch[3], activeTz, new Date(thr.firstSeenMs));
     }
 
     const nextMatch = rest.match(NEXT_RE);
@@ -212,9 +212,9 @@ function parseBoard_(body, activeTz, now, props) {
   return threads;
 }
 
-function parseDeadlineMs_(isoDateOpt, hhmm, activeTz, refDate) {
+function parseDeadlineMs_(isoDateOpt, hhmm, offsetOpt, activeTz, refDate) {
   const dateStr = isoDateOpt || Utilities.formatDate(refDate, activeTz, 'yyyy-MM-dd');
-  const offset = Utilities.formatDate(refDate, activeTz, 'XXX'); // e.g. -07:00 or Z
+  const offset = offsetOpt ? offsetOpt.toUpperCase() : Utilities.formatDate(refDate, activeTz, 'XXX'); // e.g. -07:00 or Z
   const padded = hhmm.length === 4 ? '0' + hhmm : hhmm;
   const parsed = new Date(dateStr + 'T' + padded + ':00' + offset);
   return isNaN(parsed.getTime()) ? 0 : parsed.getTime();
