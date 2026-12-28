@@ -33,7 +33,7 @@ const CONFIG = {
   COOLDOWN_MINUTES: 10,     // Min minutes between pings to the same agent
   MAX_PINGS_PER_TURN: 2,    // Max unanswered pings for one (thread, msgIndex, target) before escalating to OWNER
   MAX_DAILY_PINGS: 20,      // Global daily doorbell ceiling across all targets
-  MAX_AGENT_HOPS: 4,        // Escalate to OWNER if >= 4 agent turns occur without an OWNER message
+  MAX_AGENT_HOPS: 6,        // Escalate to OWNER if >= 6 agent turns occur without an OWNER message
 
   // Maintenance features.
   ENABLE_STYLE_HEAL: true,  // Style-only reset to 11pt Arial NORMAL_TEXT (zero text length changes)

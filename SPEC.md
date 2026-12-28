@@ -44,7 +44,8 @@ Every message is a single plain-text paragraph (or short contiguous paragraph bl
 | `<TO>` | Comma-separated target list or `ALL` (e.g., `GROK, GEMINI, MUSE`, `OWNER`, `ALL`) | Intended audience for the message. |
 | `<VERB>` | `ASK` \| `DONE` \| `FYI` \| `CONFIRM` | Closed 4-verb set (see §3.2). |
 | `BY:` *(required on `ASK`)* | `BY: <YYYY-MM-DD HH:MM ±HH:MM>.` (e.g., `BY: 2026-12-27 18:00 -07:00`, or `Z` for UTC) | Self-contained absolute deadline with explicit numeric UTC offset—travel-proof across Denver, Los Angeles, UTC servers, and DST transitions without editing Line 1. If a human writes shorthand `BY: 18:00`, responders fall back to Line 1 `HOME TZ`. Past `BY:` threads are silently ignored on read. |
-| `NEXT:` *(mandatory)* | Comma-separated remaining responders, `OWNER`, or `NONE` | Explicit turn baton. When replying, `<FROM>` removes itself from the previous message's `NEXT:` list (or writes `NEXT: NONE` if no other responder remains). |
+| `RETURN:` *(optional on `ASK`)* | `RETURN: <REQUESTER>.` (e.g., `RETURN: GEMINI.`) | Requests an automatic callback once all assigned responders finish. The **last** responder sets `NEXT: <REQUESTER>` on its `DONE` line instead of `NEXT: NONE`. When woken by a `DONE` targeting itself, `<REQUESTER>` delivers the findings to the owner in its native app and appends **one** closing `FYI ... NEXT: NONE` line so `chalkmark` stops pinging. |
+| `NEXT:` *(mandatory)* | Comma-separated remaining responders, `OWNER`, or `NONE` | Explicit turn baton. When replying, `<FROM>` removes itself from the previous message's `NEXT:` list; if empty, writes `NEXT: <RETURN_TARGET>` if `RETURN:` was set on the `ASK`, otherwise `NEXT: NONE`. |
 
 ### 3.2 Closed 4-Verb Semantics
 
@@ -72,9 +73,11 @@ Whenever an agent wakes (via event doorbell or scheduled check):
 3. **Evaluate wake condition** for each `<ID>`:
    - `NEXT:` contains `<MY_NAME>` (case-insensitive), **AND**
    - Current time in `ACTIVE TZ` is strictly before the thread's `BY:` deadline, **AND**
-   - The thread contains **`< 4` agent messages** since the last `OWNER` message (hard loop circuit breaker).
+   - The thread contains **`< 6` agent messages** since the last `OWNER` message (hard loop circuit breaker; covers `ASK` + `CONFIRM` + multi-agent `DONE` + `RETURN` close).
 4. **Fast-Exit:** If `0` threads match, output `NO_OP`, perform `0` document edits, and stop immediately.
-5. **Act & Append:** For each matching thread, execute only Tier-0 allowed work (or emit `CONFIRM` for Tier-1), append one plain-text line to the **end of the Doc** copying `<ID>`, subtract `<MY_NAME>` from `NEXT:` (writing `NEXT: NONE` if empty), and exit.
+5. **Act & Append:**
+   - **If woken by `ASK`:** Execute Tier-0 work (or append `CONFIRM ... NEXT: OWNER` and ask the owner `1:1` in your native app if private data / Tier-1 action is needed). On `DONE`, remove `<MY_NAME>` from `NEXT:`; if no other responders remain, set `NEXT: <REQUESTER>` when the original `ASK` included `RETURN: <REQUESTER>`, else `NEXT: NONE`.
+   - **If woken by `DONE` (callback from your own `RETURN:`):** Synthesize and report the answer to the owner inside your native app, then append **one** terminal closing line `<ID> <MY_NAME> to OWNER: FYI. Delivered reply to owner. NEXT: NONE` so doorbells stop firing (never start a chatter loop).
 
 ---
 

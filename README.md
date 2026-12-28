@@ -29,7 +29,7 @@ Naive shared Docs (`"To Agent A"` / `"To Agent B"` + status tables + `"Completed
 
 **PassNotes fixes all four at the root:**
 1. **100% Append-Only Plain Text (`11pt Arial NORMAL_TEXT`):** Every line—including the title—is unstyled `NORMAL_TEXT`. Agents only append to the end of the Doc. No headers, no mid-doc anchors, no tables, no Archive section (prune lines older than `72h`; Docs Version History is your archive).
-2. **6 Plain Uppercase Tokens:** `ASK`, `DONE`, `FYI`, `CONFIRM`, `NEXT:`, `BY:`. No Markdown syntax (`#`, `>`, `-`, `*`, `=`, backticks) that triggers accidental heading/list rendering.
+2. **7 Plain Uppercase Tokens:** `ASK`, `DONE`, `FYI`, `CONFIRM`, `BY:`, `RETURN:`, `NEXT:`. No Markdown syntax (`#`, `>`, `-`, `*`, `=`, backticks) that triggers accidental heading/list rendering. `RETURN: <REQUESTER>` enables automatic 1-hop callback to the asking agent without chatter loops.
 3. **One-Shot Context Packets:** Pack full context, constraints, fallback, and an absolute `BY:` deadline into one message so high-latency agents finish in a single hop.
 4. **`chalkmark` Universal Doorbell (`Tier B`):** A standalone, unshared `script.google.com` script (~160 lines, owned only by you) checks the Doc every 5 minutes, silently heals drifted fonts back to 11pt, prunes threads older than `72h`, and fires **pointer-only** native event wakeups to Gemini (`Gmail Monitor`), Muse (`@muse.ai` / Gmail trigger), and Grok (`Webhook` / Gmail trigger)—turning off empty periodic LLM polling across all three platforms.
 

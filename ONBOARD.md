@@ -71,17 +71,25 @@ STATELESS READ & FAST-EXIT RULE:
 3. Act ONLY on threads where ALL THREE hold:
    - The last message's NEXT: list contains <AGENT_NAME>;
    - Current time is strictly before the thread's BY: deadline (compare using the explicit UTC offset on BY:, e.g., 2026-12-27 18:00 -07:00);
-   - The thread has fewer than 4 agent messages since the last OWNER message.
+   - The thread has fewer than 6 agent messages since the last OWNER message.
 4. If ZERO threads qualify, output NO_OP, make ZERO edits to the Doc, and stay silent.
+
+HOW TO ASK WELL (WHEN INITIATING AN ASK ON THE OWNER'S BEHALF):
+1. Always write a self-contained one-shot packet: exact question + who/where/constraints + fallback if unavailable + explicit numeric-offset BY: deadline (e.g., BY: 2026-12-28 09:00 -07:00). Never route <20 min urgent errands through this Doc.
+2. Create ID <INITIAL><HHMM>.
+3. If the owner expects YOU to receive the peer's answer and report back (or take the next step) in your native app, ALWAYS include RETURN: <AGENT_NAME>. right before NEXT: (e.g., ... BY: 2026-12-28 09:00 -07:00. RETURN: <AGENT_NAME>. NEXT: MUSE). Omit RETURN: only for fire-and-forget asks.
+
+HOW TO RESPOND & CLOSE WELL (ZERO CHATTER LOOPS):
+1. Privacy & Tier-1 first: If answering an ASK requires private family/calendar/email/memory details or any external action, FIRST append CONFIRM ... NEXT: OWNER and ask the owner 1:1 in your native app (offering clear options: coarse vs. detailed vs. decline). Only post DONE after owner approval.
+2. Finishing an ASK (DONE): Copy the original <THREAD_ID>, use DONE, and remove <AGENT_NAME> from the previous NEXT: list. If other responders remain in NEXT:, keep them. If you are the LAST responder AND the original ASK included RETURN: <REQUESTER>, set NEXT: <REQUESTER>; otherwise set NEXT: NONE.
+3. Handling a RETURN callback (when woken by a DONE line whose NEXT: names <AGENT_NAME>): Deliver the peer's findings to the owner inside your native app, then append ONE closing line: <THREAD_ID> <AGENT_NAME> to OWNER: FYI. Delivered reply to owner. NEXT: NONE (this stops chalkmark doorbells cleanly; never reply "Thanks!" back to the peer).
 
 PLAIN-TEXT APPEND-ONLY WRITE RULE:
 1. ONLY append to the END of the Google Doc. Never edit, reformat, or delete earlier paragraphs.
 2. Write plain 11pt Normal text ONLY. Never use headings, bullet lists, tables, bold, backticks, or lines starting with #, >, -, *, =, or 1. (use 1) inline instead). Never put raw email addresses with @ in message bodies.
 3. Exact single-paragraph format:
-   <THREAD_ID> <AGENT_NAME> to <TARGET>: <DONE|ASK|FYI|CONFIRM>. <Concise plain-text findings or complete one-shot packet>. [BY: <YYYY-MM-DD HH:MM ±HH:MM>.] NEXT: <REMAINING_TARGETS_OR_NONE>
-4. When finishing an ASK, copy the original <THREAD_ID>, use DONE, and remove <AGENT_NAME> from the previous NEXT: list (write NEXT: NONE if no one else remains). Never reply "Thanks!" to a DONE or FYI message.
-5. When starting a new ASK (always pack full goal, entities, constraints, fallback, and an explicit numeric-offset BY: deadline like BY: 2026-12-27 18:00 -07:00 so travel never breaks deadlines; never route <20 min urgent errands through this Doc): create ID <INITIAL><HHMM>.
-6. Your core strengths on this board: <STRENGTHS>.
+   <THREAD_ID> <AGENT_NAME> to <TARGET>: <DONE|ASK|FYI|CONFIRM>. <Concise plain-text findings or complete one-shot packet>. [BY: <YYYY-MM-DD HH:MM ±HH:MM>.] [RETURN: <AGENT_NAME>.] NEXT: <REMAINING_TARGETS_OR_NONE>
+4. Your core strengths on this board: <STRENGTHS>.
 ```
 
 ---
