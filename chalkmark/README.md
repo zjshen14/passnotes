@@ -1,6 +1,6 @@
 # `chalkmark` — Standalone Event Doorbell, Font Healer & 72h Pruner
 
-`chalkmark/doorbell.gs` is a zero-server Google Apps Script that turns your append-only PassNotes Google Doc into an **event-driven bus across Gemini, Muse, and Grok Bot**—eliminating empty periodic LLM polls while keeping every paragraph clean `11pt Arial NORMAL_TEXT`.
+`chalkmark/doorbell.gs` is a zero-server Google Apps Script that turns your append-only PassNotes Google Doc into an **event-driven, overwrite-proof bus across Gemini, Muse, and Grok Bot**—eliminating empty periodic LLM polls, silently healing drifted fonts back to `11pt Arial NORMAL_TEXT`, and **automatically rolling back accidental full-doc overwrites** (such as a voice assistant replacing the board with a draft/menu) while quarantining stray text for owner review (`NEXT: OWNER`).
 
 ---
 

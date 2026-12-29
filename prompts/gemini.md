@@ -14,6 +14,18 @@ Keep these authoritative instructions inside your **Gemini Scheduled Action / Gm
 
 ---
 
+## Voice / Gemini Live Guardrail (`Saved info` — Strongly Recommended!)
+
+Google Gemini **Scheduled Actions** and **Gemini Live (voice)** do **not** share prompt context. Without a global rule, Gemini Live may call a full-document overwrite tool on your PassNotes Doc when saving notes hands-free.
+
+Add this 2-sentence rule once in **Gemini → Settings → Saved info** (benign plain text, zero external URLs):
+
+```text
+For my Google Doc "PassNotes Board": NEVER overwrite or replace the whole document—ONLY append a single plain-text line at the very end. Do NOT write restaurant menus or long drafts into PassNotes Board (put menus/drafts in a separate Google Doc). Only append short coordination lines in format: G<HHMM> GEMINI to <MUSE|GROK|OWNER>: <ASK|DONE|FYI|CONFIRM>. <message>. BY: <YYYY-MM-DD HH:MM ±HH:MM>. RETURN: GEMINI. NEXT: <TARGET>.
+```
+
+---
+
 ## Authoritative Prompt (Copy-Paste Into Gemini Scheduled Action / Gmail Monitor)
 
 Replace `<PASSNOTES_DOC_URL>` with your shared PassNotes Google Doc URL.

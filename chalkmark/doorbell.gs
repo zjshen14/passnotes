@@ -35,9 +35,10 @@ const CONFIG = {
   MAX_DAILY_PINGS: 20,      // Global daily doorbell ceiling across all targets
   MAX_AGENT_HOPS: 6,        // Escalate to OWNER if >= 6 agent turns occur without an OWNER message
 
-  // Maintenance features.
-  ENABLE_STYLE_HEAL: true,  // Style-only reset to 11pt Arial NORMAL_TEXT (zero text length changes)
-  PRUNE_AFTER_HOURS: 72,    // Prune closed/expired threads older than 72h (0 disables pruning)
+  // Maintenance & integrity features.
+  ENABLE_STYLE_HEAL: true,       // Style-only reset to 11pt Arial NORMAL_TEXT (zero text length changes)
+  ENABLE_OVERWRITE_GUARD: true,  // Snapshot valid board & auto-rollback accidental full-doc overwrites
+  PRUNE_AFTER_HOURS: 72,         // Prune closed/expired threads older than 72h (0 disables pruning)
 
   // Optional maximum-isolation mode: set bot account to Commenter-only on the Doc,
   // enable Drive Advanced Service (v3) in Apps Script, and bridge verified bot comments into body.
@@ -50,6 +51,9 @@ const MSG_RE = /^([A-Z]\d{4})\s+([A-Z0-9_-]+)(?:\s+\(verified\))?\s+to\s+([A-Z0-
 const NEXT_RE = /\bNEXT:\s*([A-Z0-9_,\s-]+)\s*$/i;
 const BY_RE = /\bBY:\s*(?:(\d{4}-\d{2}-\d{2})[T\s]+)?(\d{1,2}:\d{2})(?:\s*([+-]\d{2}:\d{2}|Z))?(?:\s+[A-Z]{2,5})?\.?/i;
 const TZ_IANA_RE = /\b([A-Za-z_]+\/[A-Za-z0-9_+-]+)\b/;
+const HEADER_RE = /^(?:Shared Notes|PASSNOTES BOARD)\b/i;
+const SNAP_CHUNK_SIZE = 7500;
+const SNAP_MAX_CHUNKS = 6;
 
 /**
  * Main 5-minute trigger entry point.
@@ -69,6 +73,11 @@ function tick() {
       bridgeVerifiedBotComments_(body, props);
     }
 
+    const fallbackTz = extractActiveTimezone_(body) || CONFIG.DEFAULT_TZ;
+    if (CONFIG.ENABLE_OVERWRITE_GUARD) {
+      detectAndRecoverOverwrite_(body, props, now, fallbackTz);
+    }
+
     if (CONFIG.ENABLE_STYLE_HEAL) {
       healStyles_(body);
     }
@@ -80,6 +89,10 @@ function tick() {
 
     if (CONFIG.PRUNE_AFTER_HOURS > 0) {
       pruneOldThreads_(body, threads, props, now);
+    }
+
+    if (CONFIG.ENABLE_OVERWRITE_GUARD) {
+      saveBoardSnapshotIfValid_(body, props, now);
     }
   } finally {
     lock.releaseLock();
@@ -440,4 +453,172 @@ function pruneOldThreads_(body, threads, props, now) {
       }
     }
   }
+}
+
+/**
+ * Append-Only Overwrite Guard: detects accidental full-document wipes (e.g. a voice assistant
+ * replacing the board with a menu or draft), restores the last known-good snapshot, quarantines
+ * the stray text as a single CONFIRM line (NEXT: OWNER), and alerts OWNER_EMAIL once.
+ */
+function detectAndRecoverOverwrite_(body, props, now, tz) {
+  const snap = loadBoardSnapshot_(props);
+  if (!snap || !snap.headerLines || snap.headerLines.length === 0) {
+    return false;
+  }
+
+  const curLines = collectNonEmptyLines_(body);
+  const headerOK = curLines.length > 0 && HEADER_RE.test(curLines[0]);
+  const curMsgLines = curLines.filter(function (l) { return MSG_RE.test(l); });
+
+  let missingPrior = 0;
+  if (snap.msgLines && snap.msgLines.length > 0) {
+    const curSet = {};
+    for (let i = 0; i < curMsgLines.length; i++) {
+      curSet[curMsgLines[i].slice(0, 64)] = true;
+    }
+    for (let i = 0; i < snap.msgLines.length; i++) {
+      if (!curSet[snap.msgLines[i].slice(0, 64)]) {
+        missingPrior += 1;
+      }
+    }
+  }
+
+  const priorCount = snap.msgLines ? snap.msgLines.length : 0;
+  const wiped =
+    !headerOK ||
+    (priorCount >= 2 && curMsgLines.length === 0) ||
+    (priorCount >= 4 && missingPrior >= Math.ceil(priorCount * 0.6));
+
+  if (!wiped) {
+    return false;
+  }
+
+  const straySnippet = curLines
+    .join(' | ')
+    .replace(/[#*`>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 320);
+
+  body.clear();
+  let first = true;
+  const appendPlain = function (txt) {
+    const p = first ? body.getChild(0).asParagraph() : body.appendParagraph('');
+    first = false;
+    p.setText(txt);
+    p.setHeading(DocumentApp.ParagraphHeading.NORMAL);
+  };
+
+  for (let i = 0; i < snap.headerLines.length; i++) {
+    appendPlain(snap.headerLines[i]);
+  }
+  if (snap.msgLines) {
+    for (let i = 0; i < snap.msgLines.length; i++) {
+      appendPlain(snap.msgLines[i]);
+    }
+  }
+
+  const hhmm = Utilities.formatDate(now, tz, 'HHmm');
+  const recId = 'R' + hhmm;
+  if (straySnippet) {
+    const qIdx = body.getNumChildren();
+    appendPlain(
+      recId +
+        ' SYSTEM to OWNER: CONFIRM. Board overwrite auto-recovered by chalkmark. Quarantined stray text (not dispatched to agents): ' +
+        straySnippet +
+        ' NEXT: OWNER'
+    );
+    // Suppress duplicate generic confirm_ escalation from ringDoorbells_ on the same tick.
+    props.setProperty('esc_' + recId + '_confirm_' + qIdx, '1');
+  }
+  sendEscalationOnce_(
+    recId,
+    'overwrite_recovered_' + Utilities.formatDate(now, tz, 'yyyyMMdd_HH'),
+    'Accidental full-doc overwrite detected and auto-recovered from snapshot',
+    props
+  );
+  return true;
+}
+
+function saveBoardSnapshotIfValid_(body, props, now) {
+  const curLines = collectNonEmptyLines_(body);
+  if (curLines.length === 0 || !HEADER_RE.test(curLines[0])) {
+    return;
+  }
+  const headerLines = [];
+  const msgLines = [];
+  for (let i = 0; i < curLines.length; i++) {
+    if (MSG_RE.test(curLines[i])) {
+      msgLines.push(curLines[i]);
+    } else if (msgLines.length === 0 && headerLines.length < 2) {
+      headerLines.push(curLines[i]);
+    }
+  }
+  if (headerLines.length === 0) {
+    return;
+  }
+
+  // Keep only the most recent messages if payload exceeds chunk budget.
+  let snapObj = { savedAt: now.getTime(), headerLines: headerLines, msgLines: msgLines };
+  let serialized = JSON.stringify(snapObj);
+  const maxBytes = SNAP_CHUNK_SIZE * SNAP_MAX_CHUNKS;
+  while (serialized.length > maxBytes && snapObj.msgLines.length > 1) {
+    snapObj.msgLines = snapObj.msgLines.slice(1);
+    serialized = JSON.stringify(snapObj);
+  }
+  if (serialized.length > maxBytes) {
+    return;
+  }
+
+  const prevMetaRaw = props.getProperty('snap_meta');
+  const prevChunks = prevMetaRaw ? (JSON.parse(prevMetaRaw).chunks || 0) : 0;
+  const numChunks = Math.ceil(serialized.length / SNAP_CHUNK_SIZE);
+  for (let c = 0; c < numChunks; c++) {
+    props.setProperty('snap_' + c, serialized.slice(c * SNAP_CHUNK_SIZE, (c + 1) * SNAP_CHUNK_SIZE));
+  }
+  for (let c = numChunks; c < prevChunks; c++) {
+    props.deleteProperty('snap_' + c);
+  }
+  props.setProperty('snap_meta', JSON.stringify({ chunks: numChunks, savedAt: now.getTime(), msgCount: snapObj.msgLines.length }));
+}
+
+function loadBoardSnapshot_(props) {
+  const metaRaw = props.getProperty('snap_meta');
+  if (!metaRaw) {
+    return null;
+  }
+  try {
+    const meta = JSON.parse(metaRaw);
+    const numChunks = Number(meta.chunks || 0);
+    if (numChunks <= 0 || numChunks > SNAP_MAX_CHUNKS) {
+      return null;
+    }
+    let joined = '';
+    for (let c = 0; c < numChunks; c++) {
+      const part = props.getProperty('snap_' + c);
+      if (part === null) {
+        return null;
+      }
+      joined += part;
+    }
+    return JSON.parse(joined);
+  } catch (e) {
+    return null;
+  }
+}
+
+function collectNonEmptyLines_(body) {
+  const out = [];
+  const count = body.getNumChildren();
+  for (let i = 0; i < count; i++) {
+    const child = body.getChild(i);
+    if (child.getType() !== DocumentApp.ElementType.PARAGRAPH && child.getType() !== DocumentApp.ElementType.LIST_ITEM) {
+      continue;
+    }
+    const txt = child.asText().getText().trim();
+    if (txt) {
+      out.push(txt);
+    }
+  }
+  return out;
 }
