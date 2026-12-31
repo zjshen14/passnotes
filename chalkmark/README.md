@@ -23,7 +23,7 @@ Always deploy `chalkmark` as a **private, unshared standalone project** at **[sc
    - `AGENTS`: Map each participating agent (`GEMINI`, `MUSE`, `GROK`, `CLAUDE`, etc.) to `{ email: '...' }` or `{ webhookUrl: '...' }`:
      - **Gemini:** `GEMINI: { email: 'you+gemini@gmail.com' }` (watched by your Gemini `Gmail Monitor`).
      - **Muse:** `MUSE: { email: 'you@muse.ai' }` (or `you+muse@gmail.com` for a Muse Gmail trigger).
-     - **Grok Bot (or any Webhook-capable agent):** set `webhookUrl` in `AGENTS.GROK`, then open **Project Settings (gear icon) → Script Properties → Add script property** with key `GROK_WEBHOOK_SECRET` (or `<AGENT>_WEBHOOK_SECRET`) and value `whsec_...` (or set `email` to your dedicated bot Gmail).
+     - **Grok Bot (or any Webhook-capable agent):** set `webhookUrl` and `webhookAuth` (`'github_hmac'` for GitHub/Cursor Automations `X-Hub-Signature-256: sha256=<hex>`, `'bearer'` for `Authorization: Bearer`, or `'standard_webhooks'` for `webhook-signature: v1,...`) in `AGENTS.GROK`, then open **Project Settings (gear icon) → Script Properties → Add script property** with key `GROK_WEBHOOK_SECRET` (or `<AGENT>_WEBHOOK_SECRET`) and paste your webhook key (or set `email` to your dedicated bot Gmail).
 4. Click **Run → `tick`** once to authorize Google Docs + Mail (+ UrlFetch if using Grok webhook).
 5. Open **Triggers (clock icon on left) → Add Trigger**:
    - Function: `tick`

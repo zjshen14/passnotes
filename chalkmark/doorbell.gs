@@ -25,7 +25,7 @@ const CONFIG = {
   AGENTS: {
     GEMINI: { email: 'owner+gemini@example.com' }, // Watched by Gemini Gmail Monitor
     MUSE: { email: 'you@muse.ai' },                // Or 'owner+muse@example.com' for Muse Gmail trigger
-    GROK: { email: 'grokbot@example.com', webhookUrl: '' }, // webhookUrl takes priority when set
+    GROK: { email: 'grokbot@example.com', webhookUrl: '', webhookAuth: 'github_hmac' }, // 'github_hmac' | 'bearer' | 'standard_webhooks'
     // CLAUDE: { email: 'owner+claude@example.com' },
   },
 
@@ -312,7 +312,7 @@ function dispatchPointerDoorbell_(target, threadId, props, now) {
     return false;
   }
   if (agentCfg.webhookUrl) {
-    return sendSignedWebhook_(target, agentCfg.webhookUrl, threadId, props, now);
+    return sendSignedWebhook_(target, agentCfg.webhookUrl, agentCfg.webhookAuth || 'github_hmac', threadId, props, now);
   }
   if (agentCfg.email) {
     const subject = '[PassNotes] Action pending for ' + target + ' (' + threadId + ')';
@@ -329,9 +329,13 @@ function dispatchPointerDoorbell_(target, threadId, props, now) {
 }
 
 /**
- * Sends a Standard-Webhooks-compatible HMAC-SHA256 signed pointer payload to an agent Webhook Trigger.
+ * Sends a signed JSON pointer payload to an agent Webhook Trigger.
+ * Supports webhookAuth modes:
+ *   - 'github_hmac' (default — Cursor Automations & GitHub style: X-Hub-Signature-256: sha256=<hex>)
+ *   - 'bearer' (Authorization: Bearer <secret>)
+ *   - 'standard_webhooks' (webhook-id / webhook-timestamp / webhook-signature: v1,<b64>)
  */
-function sendSignedWebhook_(target, webhookUrl, threadId, props, now) {
+function sendSignedWebhook_(target, webhookUrl, authMode, threadId, props, now) {
   const secretKey = target + '_WEBHOOK_SECRET';
   const secretRaw = props.getProperty(secretKey) || '';
   if (!secretRaw) {
@@ -347,21 +351,33 @@ function sendSignedWebhook_(target, webhookUrl, threadId, props, now) {
     timestamp: tsSec,
   });
 
-  // Standard Webhooks signing format: HMAC-SHA256(base64_decode(secret without whsec_), "{id}.{ts}.{payload}")
-  const keyBytes = secretRaw.indexOf('whsec_') === 0
-    ? Utilities.base64Decode(secretRaw.slice(6))
-    : Utilities.newBlob(secretRaw).getBytes();
-  const signedBytes = Utilities.newBlob(msgId + '.' + tsSec + '.' + payload).getBytes();
-  const sig = Utilities.base64Encode(Utilities.computeHmacSha256Signature(signedBytes, keyBytes));
+  const headers = {};
+  if (authMode === 'bearer') {
+    headers['Authorization'] = 'Bearer ' + secretRaw;
+  } else if (authMode === 'standard_webhooks') {
+    const keyBytes = secretRaw.indexOf('whsec_') === 0
+      ? Utilities.base64Decode(secretRaw.slice(6))
+      : Utilities.newBlob(secretRaw).getBytes();
+    const signedBytes = Utilities.newBlob(msgId + '.' + tsSec + '.' + payload).getBytes();
+    const sig = Utilities.base64Encode(Utilities.computeHmacSha256Signature(signedBytes, keyBytes));
+    headers['webhook-id'] = msgId;
+    headers['webhook-timestamp'] = tsSec;
+    headers['webhook-signature'] = 'v1,' + sig;
+  } else {
+    // Default: GitHub / Cursor Automations X-Hub-Signature-256: sha256=<lowercase-hex>
+    const keyBytes = Utilities.newBlob(secretRaw).getBytes();
+    const payloadBytes = Utilities.newBlob(payload).getBytes();
+    const sigBytes = Utilities.computeHmacSha256Signature(payloadBytes, keyBytes);
+    const hexSig = sigBytes.map(function (b) {
+      return ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2);
+    }).join('');
+    headers['X-Hub-Signature-256'] = 'sha256=' + hexSig;
+  }
 
   const resp = UrlFetchApp.fetch(webhookUrl, {
     method: 'post',
     contentType: 'application/json',
-    headers: {
-      'webhook-id': msgId,
-      'webhook-timestamp': tsSec,
-      'webhook-signature': 'v1,' + sig,
-    },
+    headers: headers,
     payload: payload,
     muteHttpExceptions: true,
   });
